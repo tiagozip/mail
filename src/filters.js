@@ -41,6 +41,7 @@ export const MAX_FORWARD_TARGETS = 5;
 export const MAX_FILTERS = 100;
 const MAX_CONDITIONS = 20;
 const MAX_HAY = 20000;
+const MAX_REGEX_INPUT = 2000;
 const NEGATED = {
   not_contains: "contains",
   is_not: "is",
@@ -77,6 +78,44 @@ export function normalizeFilter(row) {
   };
 }
 
+export function unsafePattern(pattern) {
+  if (/\\[1-9]|\\k</.test(pattern)) return true;
+  const stack = [false];
+  let unbounded = 0;
+  let inClass = false;
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i];
+    if (ch === "\\") {
+      i++;
+      continue;
+    }
+    if (inClass) {
+      inClass = ch !== "]";
+      continue;
+    }
+    if (ch === "[") inClass = true;
+    else if (ch === "(") stack.push(false);
+    else if (ch === "|") stack[stack.length - 1] = true;
+    else if (ch === ")") {
+      if (stack.length < 2) return true;
+      const inner = stack.pop();
+      const next = pattern[i + 1];
+      if (inner && (next === "*" || next === "+" || next === "{")) return true;
+      if (inner) stack[stack.length - 1] = true;
+    } else if (ch === "*" || ch === "+") {
+      unbounded++;
+      stack[stack.length - 1] = true;
+    } else if (ch === "{") {
+      const m = /^\{\d+(,\d*)?\}/.exec(pattern.slice(i));
+      if (!m) continue;
+      if (m[1] === ",") unbounded++;
+      stack[stack.length - 1] = true;
+      i += m[0].length - 1;
+    }
+  }
+  return unbounded > 2;
+}
+
 export function validateFilter(b, { labels, folders }) {
   const conditions = [];
   for (const c of Array.isArray(b?.conditions) ? b.conditions : []) {
@@ -99,6 +138,8 @@ export function validateFilter(b, { labels, folders }) {
       } catch {
         return { error: `invalid pattern: ${value}` };
       }
+      if (unsafePattern(value))
+        return { error: "pattern is too complex: avoid nested repeats and backreferences" };
     }
     const cond = { field: c.field, op, value };
     if (c.field === "header") {
@@ -185,7 +226,7 @@ function test(op, values, needle, regex) {
   if (op === "is") return values.some((v) => v === needle);
   if (op === "starts_with") return values.some((v) => v.startsWith(needle));
   if (op === "ends_with") return values.some((v) => v.endsWith(needle));
-  if (op === "matches") return values.some((v) => regex.test(v));
+  if (op === "matches") return values.some((v) => regex.test(v.slice(0, MAX_REGEX_INPUT)));
   return false;
 }
 
@@ -201,7 +242,7 @@ function conditionHolds(c, fields, cache) {
     regex = cache.get(c.value);
     if (regex === undefined) {
       try {
-        regex = new RegExp(c.value, "i");
+        regex = unsafePattern(c.value) ? null : new RegExp(c.value, "i");
       } catch {
         regex = null;
       }

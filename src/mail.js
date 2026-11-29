@@ -2,11 +2,11 @@ import * as openpgp from "openpgp";
 import PostalMime from "postal-mime";
 import { ingestCalendar } from "./calendar.js";
 import { encryptBytes, encryptText } from "./crypto.js";
+import { evaluateFilters, loadFilters } from "./filters.js";
 import { sendPush } from "./push.js";
 import { consumeAll } from "./ratelimit.js";
 import { sanitizeEmailHtml } from "./sanitize.js";
 import { forwardInbound } from "./send.js";
-import { evaluateFilters, loadFilters } from "./filters.js";
 import { classifySpam } from "./spam.js";
 import {
   attKey,
@@ -264,6 +264,14 @@ export async function storeInbound(
       .map((a) => a.filename || ""),
     headerBlock,
   });
+  if (auth.status !== "pass") {
+    filterResult.neverSpam = false;
+    filterResult.read = false;
+    if (filterResult.folderId) {
+      filterResult.folder = null;
+      filterResult.folderId = null;
+    }
+  }
   if (filterResult.hits.length)
     ctx.waitUntil(
       env.DB.prepare(

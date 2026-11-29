@@ -1394,19 +1394,31 @@ async function routeApi(request, env, ctx, auth) {
     }
     if (row.mailto) {
       const target = new URL(row.mailto);
-      const to = decodeURIComponent(target.pathname);
-      if (isValidEmail(to)) {
-        const msg = await env.DB.prepare(
-          "SELECT delivered_to FROM messages WHERE id = ? AND user_id = ?",
-        )
-          .bind(row.message_id, user.id)
-          .first();
+      let to = "";
+      try {
+        to = decodeURIComponent(target.pathname);
+      } catch {}
+      const msg = isValidEmail(to)
+        ? await env.DB.prepare(
+            "SELECT delivered_to, from_addr, auth_detail FROM messages WHERE id = ? AND user_id = ?",
+          )
+            .bind(row.message_id, user.id)
+            .first()
+        : null;
+      let dkimPass = false;
+      try {
+        dkimPass = JSON.parse(msg?.auth_detail || "{}").dkim === "pass";
+      } catch {}
+      const sameDomain =
+        !!msg?.from_addr &&
+        to.split("@").pop().toLowerCase() === msg.from_addr.split("@").pop().toLowerCase();
+      if (msg && (dkimPass || sameDomain)) {
         try {
           await sendMessage(env, user, {
             to: [to],
-            from: msg?.delivered_to || user.address,
-            subject: target.searchParams.get("subject") || "unsubscribe",
-            text: target.searchParams.get("body") || "unsubscribe",
+            from: msg.delivered_to || user.address,
+            subject: (target.searchParams.get("subject") || "unsubscribe").slice(0, 200),
+            text: (target.searchParams.get("body") || "unsubscribe").slice(0, 200),
             track: false,
           });
           await done();
