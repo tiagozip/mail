@@ -424,6 +424,8 @@ export async function storeInbound(
           .bind(fromAddr)
           .first();
         trusted =
+          (auth.dmarc === "pass" &&
+            fromAddr.endsWith(`@${String(env.MAIL_DOMAIN || "").toLowerCase()}`)) ||
           !!internal ||
           !!(await env.DB.prepare(
             "SELECT 1 FROM contacts WHERE user_id = ? AND address = ? AND sent_count > 0 LIMIT 1",
