@@ -558,6 +558,21 @@ export async function storeInbound(
     pgp: pgpFlag,
   });
 
+  const repliedTo = [...new Set([inReplyTo, ...refs].filter(Boolean))].slice(-20);
+  if (repliedTo.length) {
+    const t = now();
+    await env.DB.prepare(
+      `UPDATE tracking SET opens = 1, first_open_at = ?, last_open_at = ?, last_kind = 'reply'
+       WHERE user_id = ? AND opens = 0 AND message_id IN (
+         SELECT id FROM messages WHERE user_id = ? AND folder = 'sent'
+           AND rfc_message_id IN (${repliedTo.map(() => "?").join(",")})
+           AND (instr(lower(to_json), ?) > 0 OR instr(lower(cc_json), ?) > 0))`,
+    )
+      .bind(t, t, userId, userId, ...repliedTo, fromAddr.toLowerCase(), fromAddr.toLowerCase())
+      .run()
+      .catch((e) => console.error("reply open", e?.stack || e));
+  }
+
   if (folder === "trash")
     await env.DB.prepare("UPDATE messages SET trashed_at = ? WHERE id = ?")
       .bind(now(), messageId)
