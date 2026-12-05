@@ -590,7 +590,11 @@ export function Compose({ open, initial, user, onClose, onSent }) {
           id: `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
           threadId: `tmp-${Date.now()}`,
           folder: "sent",
-          from: { address: from, name: user.displayName || user.username },
+          from: {
+            address: from,
+            name: user.displayName || user.username,
+            avatar: addresses?.find((a) => a.address === from)?.avatar || user.avatarUrl || undefined,
+          },
           to: recipients.map((a) => ({ address: a, name: "" })),
           cc: parseRecipients(cc).map((a) => ({ address: a, name: "" })),
           subject: subject || "(no subject)",

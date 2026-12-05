@@ -1092,6 +1092,8 @@ function QuickReply({ store, last, onReply, onForward, onSent }) {
               addresses.find((a) => a.address === fromAddr)?.displayName ||
               user.displayName ||
               user.username,
+            avatar:
+              addresses.find((a) => a.address === fromAddr)?.avatar || user.avatarUrl || undefined,
           },
           to: [{ address: replyTo, name: "" }],
           cc: ccAddrs.map((a) => ({ address: a, name: "" })),

@@ -149,17 +149,17 @@ async function withLabels(env, userId, items) {
 
 async function attachSenderAvatars(env, items) {
   const list = (items || []).filter(Boolean);
-  const addrs = [...new Set(list.map((i) => i.from?.address).filter(Boolean))];
+  const addrs = [...new Set(list.map((i) => i.from?.address?.toLowerCase()).filter(Boolean))];
   if (!addrs.length) return items;
   const map = {};
   for (const batch of chunk(addrs, SQL_VARS)) {
     const ph = batch.map(() => "?").join(",");
     const res = await env.DB.prepare(
-      `SELECT a.address, COALESCE(a.avatar_url, u.avatar_url) AS avatar_url FROM addresses a JOIN users u ON u.id = a.user_id WHERE a.address IN (${ph}) AND COALESCE(a.avatar_url, u.avatar_url) IS NOT NULL`,
+      `SELECT a.address, COALESCE(a.avatar_url, u.avatar_url) AS avatar_url FROM addresses a JOIN users u ON u.id = a.user_id WHERE lower(a.address) IN (${ph}) AND COALESCE(a.avatar_url, u.avatar_url) IS NOT NULL`,
     )
       .bind(...batch)
       .all();
-    for (const r of res.results || []) map[r.address] = r.avatar_url;
+    for (const r of res.results || []) map[r.address.toLowerCase()] = r.avatar_url;
   }
   const hashes = {};
   await Promise.all(
@@ -173,8 +173,9 @@ async function attachSenderAvatars(env, items) {
   );
   for (const i of list) {
     if (!i.from?.address) continue;
-    if (map[i.from.address]) i.from.avatar = map[i.from.address];
-    i.from.hash = hashes[i.from.address];
+    const a = i.from.address.toLowerCase();
+    if (map[a]) i.from.avatar = map[a];
+    i.from.hash = hashes[a];
   }
   return items;
 }
