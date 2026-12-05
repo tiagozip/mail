@@ -5,6 +5,9 @@ import {
   Archive,
   ArrowBendDoubleUpLeft,
   ArrowBendUpLeft,
+  ArrowBendUpRight,
+  At,
+  CopySimple,
   ArrowLeft,
   ArrowRight,
   CalendarBlank,
@@ -618,7 +621,18 @@ function InviteCard({ messageId }) {
   ));
 }
 
-function MessageCard({ message, expanded, onToggle, onShowImages, onUnlocked, onScreen, reader }) {
+function MessageCard({
+  message,
+  expanded,
+  onToggle,
+  onShowImages,
+  onUnlocked,
+  onScreen,
+  onAction,
+  reader,
+}) {
+  const [menu, setMenu] = useState(null);
+  const cardRef = useRef(null);
   const [pgpScan, setPgpScan] = useState({ trackers: 0, hasRemote: false, names: [] });
   const [pgpShown, setPgpShown] = useState(false);
   const [viewing, setViewing] = useState(-1);
@@ -656,7 +670,54 @@ function MessageCard({ message, expanded, onToggle, onShowImages, onUnlocked, on
   }, [message.pgp, message.bodyText, expanded]);
   const collapsedSnip = message.pgp ? decSnip || message.snippet : message.snippet;
   return (
-    <div className={`em-msg${expanded ? "" : " is-collapsed"}`}>
+    <div
+      ref={cardRef}
+      className={`em-msg${expanded ? "" : " is-collapsed"}`}
+      onContextMenu={(e) => {
+        if (!onAction || e.target.closest("a, input, textarea, [contenteditable]")) return;
+        if (window.getSelection()?.toString()) return;
+        e.preventDefault();
+        const r = cardRef.current.getBoundingClientRect();
+        setMenu({ x: e.clientX - r.left, y: e.clientY - r.top });
+      }}
+    >
+      {menu && (
+        <DropdownMenu open onOpenChange={(o) => !o && setMenu(null)}>
+          <DropdownMenu.Trigger
+            render={(p) => (
+              <span {...p} className="em-msg-ctx-anchor" style={{ left: menu.x, top: menu.y }} />
+            )}
+          />
+          <DropdownMenu.Content align="start">
+            <DropdownMenu.Item icon={ArrowBendUpLeft} onClick={() => onAction("reply")}>
+              Reply
+            </DropdownMenu.Item>
+            <DropdownMenu.Item icon={ArrowBendDoubleUpLeft} onClick={() => onAction("replyAll")}>
+              Reply all
+            </DropdownMenu.Item>
+            <DropdownMenu.Item icon={ArrowBendUpRight} onClick={() => onAction("forward")}>
+              Forward
+            </DropdownMenu.Item>
+            <DropdownMenu.Separator />
+            <DropdownMenu.Item
+              icon={CopySimple}
+              onClick={() => onAction("copy", cardRef.current?.querySelector(".em-msg-body"))}
+            >
+              Copy text
+            </DropdownMenu.Item>
+            <DropdownMenu.Item icon={At} onClick={() => onAction("copyAddress")}>
+              Copy sender address
+            </DropdownMenu.Item>
+            <DropdownMenu.Separator />
+            <DropdownMenu.Item icon={Printer} onClick={() => onAction("print")}>
+              Print
+            </DropdownMenu.Item>
+            <DropdownMenu.Item icon={FileArrowDown} onClick={() => onAction("download")}>
+              Download .eml
+            </DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu>
+      )}
       <div className="em-msg-head" onClick={onToggle}>
         <SenderAvatar from={message.from} auth={message.authStatus} />
         <div className="em-msg-head-main">
@@ -675,6 +736,11 @@ function MessageCard({ message, expanded, onToggle, onShowImages, onUnlocked, on
             <div className="em-msg-to">
               to {recipientLine(message.to) || "(no recipient)"}
               {message.cc?.length > 0 && `, cc ${recipientLine(message.cc)}`}
+              {message.deliveredTo &&
+                message.folder !== "sent" &&
+                ![...(message.to || []), ...(message.cc || [])].some(
+                  (p) => p.address?.toLowerCase() === message.deliveredTo.toLowerCase(),
+                ) && <span className="em-msg-via">, via {message.deliveredTo}</span>}
             </div>
           ) : (
             <div className="em-msg-collapsed-snip">{collapsedSnip}</div>
@@ -1861,6 +1927,20 @@ export function ThreadView({ store, onReply, onForward, onBack, onSent, onStep, 
                 onToggle={() => toggle(m.id)}
                 onShowImages={() => showImages(m)}
                 onUnlocked={() => setPgpTick((t) => t + 1)}
+                onAction={(kind, bodyEl) => {
+                  if (kind === "reply" || kind === "replyAll") onReply(m, kind);
+                  else if (kind === "forward") onForward(m);
+                  else if (kind === "print") printMessage(m);
+                  else if (kind === "download") downloadEml(m);
+                  else if (kind === "copyAddress")
+                    navigator.clipboard
+                      .writeText(m.from?.address || "")
+                      .then(() => notify("Copied", "", "success"));
+                  else if (kind === "copy")
+                    navigator.clipboard
+                      .writeText(bodyEl?.innerText?.trim() || m.bodyText || m.snippet || "")
+                      .then(() => notify("Copied", "", "success"));
+                }}
                 onScreen={(allow) => {
                   moveMessage(m, allow ? "inbox" : "spam");
                   api

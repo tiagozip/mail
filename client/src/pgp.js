@@ -1,4 +1,5 @@
 import * as openpgp from "openpgp";
+import { api } from "./api.js";
 
 let unlockedKey = null;
 const LEGACY_PASS_KEY = "em-pgp-pass";
@@ -127,11 +128,52 @@ export async function localDecrypt(blob) {
   return new TextDecoder().decode(pt);
 }
 
+const PQ_ALGO = openpgp.enums.publicKey.mlkem768X25519;
+
+export const pqSupported = PQ_ALGO !== undefined;
+
+function hasPqSubkey(key) {
+  return key.getSubkeys().some((k) => k.getAlgorithmInfo().algorithm === "mlkem768X25519");
+}
+
+async function roundTrip(encryptionKey, decryptionKey) {
+  const probe = crypto.randomUUID();
+  const encrypted = await openpgp.encrypt({
+    message: await openpgp.createMessage({ text: probe }),
+    encryptionKeys: encryptionKey,
+  });
+  const { data } = await openpgp.decrypt({
+    message: await openpgp.readMessage({ armoredMessage: encrypted }),
+    decryptionKeys: decryptionKey,
+  });
+  return data === probe;
+}
+
+async function migrateToPq(key, passphrase) {
+  if (!pqSupported || hasPqSubkey(key)) return key;
+  const oldPublic = key.toPublic();
+  const upgraded = await key.addSubkey({ type: "pqc" });
+  const upgradedPublic = upgraded.toPublic();
+  if (!hasPqSubkey(upgradedPublic)) return key;
+  if (!(await roundTrip(oldPublic, upgraded))) return key;
+  if (!(await roundTrip(upgradedPublic, upgraded))) return key;
+  const privateKeyEnc = await openpgp.encryptKey({ privateKey: upgraded, passphrase });
+  const check = await openpgp.decryptKey({
+    privateKey: await openpgp.readPrivateKey({ armoredKey: privateKeyEnc.armor() }),
+    passphrase,
+  });
+  if (!(await roundTrip(oldPublic, check))) return key;
+  await api.enablePgp(upgradedPublic.armor(), privateKeyEnc.armor());
+  window.dispatchEvent(new Event("em-pq-migrated"));
+  return upgraded;
+}
+
 export async function generateIdentity(name, email, passphrase) {
   const { publicKey, privateKey } = await openpgp.generateKey({
     type: "ecc",
     curve: "curve25519",
     userIDs: [{ name: name || email, email }],
+    ...(pqSupported ? { subkeys: [{ type: "pqc" }] } : {}),
     passphrase,
     format: "armored",
   });
@@ -156,6 +198,9 @@ export async function unlock(privateKeyEnc, passphrase) {
     passphrase,
   });
   unlockedKey = key;
+  try {
+    unlockedKey = await migrateToPq(key, passphrase);
+  } catch {}
   return true;
 }
 

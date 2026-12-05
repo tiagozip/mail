@@ -28,6 +28,7 @@ import {
 import { CommandPalette } from "./CommandPalette.jsx";
 import { Compose } from "./Compose.jsx";
 import { E2EPrompt, shouldPromptE2E } from "./E2EPrompt.jsx";
+import { PqBanner } from "./PqBanner.jsx";
 import { MailSidebar } from "./MailSidebar.jsx";
 import { MessageList } from "./MessageList.jsx";
 import { ScheduledModal } from "./ScheduledView.jsx";
@@ -527,6 +528,7 @@ export function AppShell({ initialUser, palette, onSetPalette }) {
 
   return (
     <div className="em-app">
+      <PqBanner user={user} setUser={setUser} />
       <div
         className={`em-sidebar-scrim${sidebarOpen ? " is-open" : ""}`}
         onClick={() => setSidebarOpen(false)}

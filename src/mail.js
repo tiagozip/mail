@@ -87,8 +87,9 @@ function evaluateAuth(rawHeaders) {
   const dkim = grab(/dkim=(\w+)/);
   const dmarc = grab(/dmarc=(\w+)/);
   let status = "none";
-  if (dmarc) status = dmarc === "pass" ? "pass" : "fail";
-  else if (spf || dkim) status = spf === "pass" || dkim === "pass" ? "pass" : "fail";
+  if (dmarc === "pass" || (dmarc !== "fail" && (spf === "pass" || dkim === "pass")))
+    status = "pass";
+  else if (dmarc === "fail" || spf === "fail" || dkim === "fail") status = "fail";
   return { status, spf, dkim, dmarc };
 }
 

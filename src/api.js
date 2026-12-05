@@ -1343,15 +1343,76 @@ async function routeApi(request, env, ctx, auth) {
   }
 
   if ((m = path.match(/^\/api\/messages\/([\w-]+)\/raw$/)) && method === "GET") {
-    const row = await env.DB.prepare(
-      "SELECT raw_key, subject FROM messages WHERE id = ? AND user_id = ?",
-    )
+    const row = await env.DB.prepare("SELECT * FROM messages WHERE id = ? AND user_id = ?")
       .bind(m[1], user.id)
       .first();
-    if (!row?.raw_key) return error(404, "no source available");
-    const obj = await env.R2.get(row.raw_key);
-    if (!obj) return error(404, "not found");
-    const bytes = await tryDecryptBytes(env, await obj.arrayBuffer());
+    if (!row) return error(404, "not found");
+    let bytes;
+    if (row.raw_key) {
+      const obj = await env.R2.get(row.raw_key);
+      if (!obj) return error(404, "not found");
+      bytes = await tryDecryptBytes(env, await obj.arrayBuffer());
+    } else {
+      const enc = (s) =>
+        /^[\x20-\x7e]*$/.test(s)
+          ? s
+          : `=?UTF-8?B?${btoa(String.fromCharCode(...new TextEncoder().encode(s)))}?=`;
+      const b64 = (u8) => {
+        let s = "";
+        for (let i = 0; i < u8.length; i += 0x8000)
+          s += String.fromCharCode(...u8.subarray(i, i + 0x8000));
+        return btoa(s).replace(/.{76}/g, "$&\r\n");
+      };
+      const addr = (p) => (p.name ? `${enc(p.name)} <${p.address}>` : p.address);
+      const list = (j) =>
+        JSON.parse(j || "[]")
+          .map(addr)
+          .join(", ");
+      const head = [
+        `From: ${addr({ name: row.from_name, address: row.from_addr })}`,
+        `To: ${list(row.to_json)}`,
+      ];
+      if (list(row.cc_json)) head.push(`Cc: ${list(row.cc_json)}`);
+      if (list(row.bcc_json)) head.push(`Bcc: ${list(row.bcc_json)}`);
+      if (row.reply_to) head.push(`Reply-To: ${row.reply_to}`);
+      head.push(`Subject: ${enc(row.subject || "")}`, `Date: ${new Date(row.date).toUTCString()}`);
+      if (row.rfc_message_id) head.push(`Message-ID: ${row.rfc_message_id}`);
+      if (row.in_reply_to) head.push(`In-Reply-To: ${row.in_reply_to}`);
+      if (row.refs) head.push(`References: ${row.refs}`);
+      head.push("MIME-Version: 1.0");
+      let html = "";
+      if (row.html_key) {
+        const obj = await env.R2.get(row.html_key);
+        if (obj) html = await tryDecryptText(env, await obj.arrayBuffer());
+      }
+      const part = (type, text) =>
+        `Content-Type: ${type}; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64(new TextEncoder().encode(text))}\r\n`;
+      const alt = `alt-${crypto.randomUUID()}`;
+      const body =
+        row.pgp || !html || !row.has_html
+          ? part("text/plain", row.pgp ? html || row.body_text || "" : row.body_text || "")
+          : `Content-Type: multipart/alternative; boundary="${alt}"\r\n\r\n--${alt}\r\n${part("text/plain", row.body_text || "")}--${alt}\r\n${part("text/html", html)}--${alt}--\r\n`;
+      const atts = await env.DB.prepare(
+        "SELECT * FROM attachments WHERE message_id = ? AND user_id = ? AND status = 'stored'",
+      )
+        .bind(row.id, user.id)
+        .all();
+      const parts = [];
+      for (const a of atts.results || []) {
+        const obj = await env.R2.get(a.r2_key);
+        if (!obj) continue;
+        const data = new Uint8Array(await tryDecryptBytes(env, await obj.arrayBuffer()));
+        const name = enc(a.filename || "attachment").replace(/"/g, "");
+        parts.push(
+          `Content-Type: ${a.mime || "application/octet-stream"}; name="${name}"\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: ${a.is_inline ? "inline" : "attachment"}; filename="${name}"\r\n${a.content_id ? `Content-ID: <${a.content_id.replace(/[<>]/g, "")}>\r\n` : ""}\r\n${b64(data)}\r\n`,
+        );
+      }
+      const mix = `mix-${crypto.randomUUID()}`;
+      const mime = parts.length
+        ? `Content-Type: multipart/mixed; boundary="${mix}"\r\n\r\n--${mix}\r\n${body}${parts.map((p) => `--${mix}\r\n${p}`).join("")}--${mix}--\r\n`
+        : body;
+      bytes = new TextEncoder().encode(`${head.join("\r\n")}\r\n${mime}`);
+    }
     const safeName =
       String(row.subject || "message")
         .replace(/[^\w.\- ]+/g, "_")
@@ -2407,15 +2468,41 @@ async function routeApi(request, env, ctx, auth) {
     const publicKey = String(b.publicKey || "");
     const privateKeyEnc = String(b.privateKeyEnc || "");
     if (!publicKey || !privateKeyEnc) return error(400, "publicKey and privateKeyEnc required");
+    let nextKey;
     try {
-      await openpgp.readKey({ armoredKey: publicKey });
+      nextKey = await openpgp.readKey({ armoredKey: publicKey });
     } catch {
       return error(400, "invalid armored public key");
     }
-    await env.DB.prepare(
-      "UPDATE users SET pgp_public_key = ?, pgp_private_key_enc = ?, pgp_enabled = 1 WHERE id = ?",
+    const current = await env.DB.prepare(
+      "SELECT pgp_public_key, settings_json FROM users WHERE id = ?",
     )
-      .bind(publicKey, privateKeyEnc, user.id)
+      .bind(user.id)
+      .first();
+    const isPq = (key) =>
+      key.getSubkeys().some((k) => k.getAlgorithmInfo().algorithm === "mlkem768X25519");
+    let settingsJson = current?.settings_json || "{}";
+    if (current?.pgp_public_key) {
+      let prevKey = null;
+      try {
+        prevKey = await openpgp.readKey({ armoredKey: current.pgp_public_key });
+      } catch {}
+      if (prevKey && prevKey.getFingerprint() === nextKey.getFingerprint()) {
+        const kept = new Set(nextKey.getSubkeys().map((k) => k.getKeyID().toHex()));
+        if (prevKey.getSubkeys().some((k) => !kept.has(k.getKeyID().toHex()))) {
+          return error(400, "the new key drops a subkey, old mail would become unreadable");
+        }
+        if (!isPq(prevKey) && isPq(nextKey)) {
+          const settings = JSON.parse(settingsJson);
+          if (!settings.pqNotice) settings.pqNotice = "new";
+          settingsJson = JSON.stringify(settings);
+        }
+      }
+    }
+    await env.DB.prepare(
+      "UPDATE users SET pgp_public_key = ?, pgp_private_key_enc = ?, pgp_enabled = 1, settings_json = ? WHERE id = ?",
+    )
+      .bind(publicKey, privateKeyEnc, settingsJson, user.id)
       .run();
     return json({ ok: true });
   }
@@ -2605,6 +2692,8 @@ async function routeApi(request, env, ctx, auth) {
     if (!user.is_admin) incoming.catchAll = false;
     const previous = JSON.parse(user.settings_json || "{}");
     if (previous.calFeedToken) incoming.calFeedToken = previous.calFeedToken;
+    if (!(previous.pqNotice === "new" && incoming.pqNotice === "seen"))
+      incoming.pqNotice = previous.pqNotice;
     const settings = JSON.stringify(incoming);
     await env.DB.prepare(
       "UPDATE users SET display_name = ?, signature = ?, settings_json = ? WHERE id = ?",

@@ -4079,6 +4079,29 @@ a:focus-visible,
   color: var(--text-color-kumo-subtle);
 }
 
+.em-pqbanner {
+  position: fixed;
+  top: var(--em-3);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 220;
+  display: flex;
+  align-items: center;
+  gap: var(--em-3);
+  max-width: calc(100vw - 2 * var(--em-3));
+  padding: var(--em-1) var(--em-1) var(--em-1) var(--em-4);
+  border-radius: 999px;
+  border: 1px solid var(--color-kumo-line);
+  background: color-mix(in srgb, var(--color-kumo-canvas) 92%, transparent);
+  animation: em-slidein var(--em-med);
+}
+
+.em-pqbanner-text {
+  font-size: 0.88rem;
+  color: var(--text-color-kumo-default);
+  text-wrap: pretty;
+}
+
 .em-undobar {
   position: fixed;
   bottom: 92px;
@@ -6187,7 +6210,7 @@ body > div > [role="presentation"][data-side] {
 
 .em-list-fade {
   position: absolute;
-  inset: auto 0 0;
+  inset: auto -16px 0;
   z-index: 10;
   height: 132px;
   pointer-events: none;
@@ -8485,4 +8508,15 @@ div:has(> .em-label-dialog) {
   margin-left: 6px;
   opacity: 0.6;
   font-variant-numeric: tabular-nums;
+}
+
+.em-msg-via {
+  color: var(--text-color-kumo-default);
+}
+
+.em-msg-ctx-anchor {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
 }
