@@ -6,6 +6,11 @@ import { api } from "../api.js";
 export function PqBanner({ user, setUser }) {
   const [open, setOpen] = useState(user.settings?.pqNotice === "new");
 
+  const pending = user.settings?.pqNotice === "new";
+  useEffect(() => {
+    if (pending) setOpen(true);
+  }, [pending]);
+
   useEffect(() => {
     const onMigrated = () => setOpen(true);
     window.addEventListener("em-pq-migrated", onMigrated);

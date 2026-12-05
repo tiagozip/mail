@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@cloudflare/kumo": "^2.6.0",
+    "@noble/post-quantum": "^0.7.1",
     "@phosphor-icons/react": "^2.1.10",
     "@tanstack/react-virtual": "^3.14.5",
     "@tiptap/extension-image": "^3.27.1",
@@ -26,7 +27,7 @@
     "@tiptap/starter-kit": "^3.27.1",
     "@tiptap/suggestion": "3.34.0",
     "lettersanitizer": "^1.0.7",
-    "openpgp": "^6.3.1",
+    "openpgp": "file:./vendor/openpgp-pqc-ea041b3.tgz",
     "postal-mime": "^2.4.4",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
