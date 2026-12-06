@@ -7,7 +7,7 @@ import { sendPush } from "./push.js";
 import { consumeAll } from "./ratelimit.js";
 import { sanitizeEmailHtml } from "./sanitize.js";
 import { forwardInbound } from "./send.js";
-import { classifySpam } from "./spam.js";
+import { classifySpam, isTopDomain } from "./spam.js";
 import {
   attKey,
   bumpContact,
@@ -452,6 +452,7 @@ export async function storeInbound(
           .bind(fromAddr)
           .first();
         trusted =
+          isTopDomain(fromAddr.split("@")[1]) ||
           (auth.dmarc === "pass" &&
             fromAddr.endsWith(`@${String(env.MAIL_DOMAIN || "").toLowerCase()}`)) ||
           !!internal ||
