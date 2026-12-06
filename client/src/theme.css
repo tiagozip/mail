@@ -8572,3 +8572,25 @@ div:has(> .em-label-dialog) {
   background: var(--color-kumo-tint);
   color: var(--text-color-kumo-default);
 }
+
+.em-quote-dots {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 18px;
+  margin-top: var(--em-2);
+  border: none;
+  border-radius: 999px;
+  background: var(--color-kumo-tint);
+  color: var(--text-color-kumo-subtle);
+  cursor: pointer;
+  transition:
+    background var(--em-fast),
+    color var(--em-fast);
+}
+
+.em-quote-dots:hover,
+.em-quote-dots[aria-expanded="true"] {
+  color: var(--text-color-kumo-default);
+  background: var(--color-kumo-line);
+}

@@ -113,7 +113,8 @@ blockquote{margin:0 0 0 12px;padding-left:12px;border-left:2px solid ${v("--colo
 .em-shiki,.em-shiki span{color:var(--shiki-dark)!important}
 html.is-paper{color-scheme:light}
 html.is-paper body{color:#1f1a21}
-html.is-paper a{color:#1a5fd0}`;
+html.is-paper a{color:#1a5fd0}
+html:not(.show-q) .em-q{display:none}`;
 }
 
 function markPaper(doc) {
@@ -127,12 +128,57 @@ function markPaper(doc) {
   doc.documentElement.classList.toggle("is-paper", paper);
 }
 
+const ATTRIBUTION =
+  /(wrote|napisał\(a\)|napisał|a écrit|schrieb|escribió|scrisse|написал|escreveu|schreef)\s*:?\s*$/i;
+
+function foldQuotes(doc) {
+  if (doc.documentElement.dataset.folded) return doc.querySelector(".em-q") !== null;
+  doc.documentElement.dataset.folded = "1";
+  const body = doc.body;
+  let start = body.querySelector(
+    ".gmail_quote_container, .gmail_quote, blockquote[type='cite'], .moz-cite-prefix, #divRplyFwdMsg, #appendonsend",
+  );
+  if (start?.id === "appendonsend") start = start.nextElementSibling;
+  if (!start) {
+    const quotes = body.querySelectorAll("blockquote");
+    const last = quotes[quotes.length - 1];
+    if (!last) return false;
+    const range = doc.createRange();
+    range.setStartAfter(last);
+    range.setEndAfter(body.lastChild);
+    if (range.toString().trim()) return false;
+    start = last;
+  }
+  while (start.parentElement && start.parentElement !== body && !start.previousSibling?.textContent?.trim() && !start.nextSibling?.textContent?.trim())
+    start = start.parentElement;
+  const hide = [start];
+  let prev = start.previousSibling;
+  while (prev && !prev.textContent.trim()) prev = prev.previousSibling;
+  if (prev && prev.textContent.length < 300 && ATTRIBUTION.test(prev.textContent.trim())) {
+    if (prev.nodeType === 3) {
+      const span = doc.createElement("span");
+      prev.replaceWith(span);
+      span.append(prev);
+      prev = span;
+    }
+    hide.push(prev);
+  }
+  const before = doc.createRange();
+  before.setStartBefore(body.firstChild);
+  before.setEndBefore(hide[hide.length - 1]);
+  if (!before.toString().trim()) return false;
+  for (const el of hide) el.classList.add("em-q");
+  return true;
+}
+
 const letterHeightCache = new Map();
 
 function LetterBody({ html, allowRemote, resource }) {
   const frameRef = useRef(null);
   const [height, setHeight] = useState(() => letterHeightCache.get(html) || 0);
   const [frameBody, setFrameBody] = useState(null);
+  const [quoted, setQuoted] = useState(false);
+  const [showQuoted, setShowQuoted] = useState(false);
   const hasCode = useMemo(() => /<pre[\s>]/i.test(html || ""), [html]);
 
   const srcDoc = useMemo(() => {
@@ -148,6 +194,7 @@ function LetterBody({ html, allowRemote, resource }) {
     const doc = frameRef.current?.contentDocument;
     if (!doc?.body) return;
     setFrameBody(doc.body);
+    setQuoted(foldQuotes(doc));
     markPaper(doc);
     const measure = () => {
       const h = doc.documentElement.scrollHeight;
@@ -178,6 +225,8 @@ function LetterBody({ html, allowRemote, resource }) {
         onLoad={() => {
           const doc = frameRef.current?.contentDocument;
           if (!doc) return;
+          setQuoted(foldQuotes(doc));
+          doc.documentElement.classList.toggle("show-q", showQuoted);
           markPaper(doc);
           setFrameBody(doc.body);
           const h = doc.documentElement.scrollHeight;
@@ -187,6 +236,21 @@ function LetterBody({ html, allowRemote, resource }) {
           }
         }}
       />
+      {quoted && (
+        <button
+          type="button"
+          className="em-quote-dots"
+          aria-label={showQuoted ? "Hide quoted text" : "Show quoted text"}
+          aria-expanded={showQuoted}
+          onClick={() => {
+            const next = !showQuoted;
+            setShowQuoted(next);
+            frameRef.current?.contentDocument?.documentElement.classList.toggle("show-q", next);
+          }}
+        >
+          <DotsThree size={16} weight="bold" />
+        </button>
+      )}
       {hasCode && frameBody && (
         <Suspense fallback={null}>
           <CodeHighlight rootRef={{ current: frameBody }} signal={html} />
@@ -390,10 +454,12 @@ function PlainBody({ text }) {
         <div className="em-quoted">
           <button
             type="button"
-            className="em-quote-toggle"
+            className="em-quote-dots"
+            aria-label={showQuoted ? "Hide quoted text" : "Show quoted text"}
+            aria-expanded={showQuoted}
             onClick={() => setShowQuoted((s) => !s)}
           >
-            {showQuoted ? "Hide quoted text" : "Show quoted text"}
+            <DotsThree size={16} weight="bold" />
           </button>
           {showQuoted && (
             <div className="em-quoted-body">
