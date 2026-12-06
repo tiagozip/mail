@@ -1463,8 +1463,6 @@ export function ThreadView({ store, onReply, onForward, onBack, onSent, onStep, 
     setThread,
   } = store;
   const [expandedIds, setExpandedIds] = useState(() => new Set());
-  const [showAll, setShowAll] = useState(false);
-  useEffect(() => setShowAll(false), [thread?.threadId]);
   const [, setPgpTick] = useState(0);
 
   const listItem = messages.find((m) => m.id === openId);
@@ -1927,17 +1925,6 @@ export function ThreadView({ store, onReply, onForward, onBack, onSent, onStep, 
         <div className="em-thread-inner">
           <h1 className="em-thread-subject">{subject}</h1>
           {msgs.map((m, i) => {
-            const folded = !showAll && msgs.length > 4 && i > 0 && i < msgs.length - 2;
-            if (folded && i > 1) return null;
-            if (folded)
-              return (
-                <button key="more" type="button" className="em-tl-more" onClick={() => setShowAll(true)}>
-                  <svg className="em-tl-curl" viewBox="0 0 40 28" aria-hidden="true">
-                    <path d="M3 0v10c0 6 2 10 7 10 4 0 6-3 5-6-1-3-5-3-7 0-3 5-1 12 8 12h22" />
-                  </svg>
-                  Show {msgs.length - 3} earlier
-                </button>
-              );
             return (
               <MessageCard
                 key={m.id}

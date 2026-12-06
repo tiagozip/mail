@@ -5002,42 +5002,6 @@ html [class*="bg-(--kumo-button-emphasis-bg)"]:active {
   padding: var(--em-3) 0 0;
 }
 
-.em-tl-more {
-  position: relative;
-  display: flex;
-  align-items: flex-end;
-  gap: 6px;
-  height: 36px;
-  margin: -6px 0 var(--em-5);
-  padding: 0 0 0 17px;
-  border: none;
-  background: none;
-  color: var(--text-color-kumo-subtle);
-  font: inherit;
-  font-size: 0.875rem;
-  cursor: pointer;
-}
-
-.em-tl-more:hover {
-  color: var(--text-color-kumo-default);
-}
-
-.em-tl-curl {
-  width: 40px;
-  height: 28px;
-  flex: none;
-  margin-bottom: -6px;
-  overflow: visible;
-}
-
-.em-tl-curl path {
-  fill: none;
-  stroke: var(--color-kumo-line);
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
 .em-replybar {
   position: relative;
   margin-top: 0;
@@ -8593,7 +8557,7 @@ div:has(> .em-label-dialog) {
   place-items: center;
   width: 28px;
   height: 28px;
-  margin: -4px -6px -4px 0;
+  margin: -4px 0;
   border: none;
   border-radius: 8px;
   background: transparent;
