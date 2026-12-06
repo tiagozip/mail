@@ -8,7 +8,7 @@
   "workers_dev": true,
   "routes": [{ "pattern": "mail.estrogen.delivery", "custom_domain": true }],
   "triggers": { "crons": ["* * * * *", "17 7 * * *"] },
-  "observability": { "enabled": true },
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } },
   "dev": { "port": 8794 },
   "assets": {
     "directory": "./dist",
@@ -28,6 +28,7 @@
   "r2_buckets": [{ "binding": "R2", "bucket_name": "estrogen-mail" }],
   "vars": {
     "MAIL_DOMAIN": "estrogen.delivery",
+    "SPAMTON_URL": "https://meowproxy.tiago.zip/spamton/score",
     "USER_STORAGE_QUOTA": "524288000",
     "MAX_ATTACHMENT_BYTES": "26214400",
     "DAILY_SEND_LIMIT": "200",
