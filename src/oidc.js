@@ -1,3 +1,5 @@
+import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
+
 let discoveryCache = null;
 
 export async function discovery(env) {
@@ -113,29 +115,35 @@ export async function verifyIdToken(env, idToken, expectedNonce) {
   const parts = String(idToken || "").split(".");
   if (parts.length !== 3) throw new Error("malformed id_token");
   const header = b64urlJson(parts[0]);
-  if (header.alg !== "RS256") throw new Error("unexpected id_token alg");
+  if (header.alg !== "RS256" && header.alg !== "ML-DSA-65")
+    throw new Error("unexpected id_token alg");
   const jwk = await getSigningKey(env, header.kid);
   if (!jwk) throw new Error("id_token signing key not found");
-  const key = await crypto.subtle.importKey(
-    "jwk",
-    jwk,
-    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
-    false,
-    ["verify"],
-  );
-  const ok = await crypto.subtle.verify(
-    "RSASSA-PKCS1-v1_5",
-    key,
-    b64urlBytes(parts[2]),
-    new TextEncoder().encode(`${parts[0]}.${parts[1]}`),
-  );
+  if ((jwk.alg ?? "RS256") !== header.alg) throw new Error("id_token key alg mismatch");
+  const signed = new TextEncoder().encode(`${parts[0]}.${parts[1]}`);
+  let ok;
+  if (header.alg === "ML-DSA-65") {
+    ok = ml_dsa65.verify(b64urlBytes(parts[2]), signed, b64urlBytes(jwk.pub));
+  } else {
+    const key = await crypto.subtle.importKey(
+      "jwk",
+      jwk,
+      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+      false,
+      ["verify"],
+    );
+    ok = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, b64urlBytes(parts[2]), signed);
+  }
   if (!ok) throw new Error("bad id_token signature");
   const claims = b64urlJson(parts[1]);
   if (claims.iss !== env.OIDC_ISSUER) throw new Error("bad id_token iss");
   const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
   if (!aud.includes(env.OIDC_CLIENT_ID)) throw new Error("bad id_token aud");
-  if (typeof claims.exp === "number" && claims.exp * 1000 < Date.now() - 120000)
-    throw new Error("id_token expired");
-  if (claims.nonce != null && claims.nonce !== expectedNonce) throw new Error("bad id_token nonce");
+  if (typeof claims.exp !== "number") throw new Error("id_token missing exp");
+  if (claims.exp * 1000 < Date.now() - 120000) throw new Error("id_token expired");
+  if (typeof claims.iat === "number" && claims.iat * 1000 > Date.now() + 120000)
+    throw new Error("id_token issued in the future");
+  if (!claims.nonce || claims.nonce !== expectedNonce) throw new Error("bad id_token nonce");
+  if (!claims.sub) throw new Error("id_token missing sub");
   return claims;
 }

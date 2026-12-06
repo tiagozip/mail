@@ -78,18 +78,45 @@ function allHeaders(rawHeaders, name) {
   return out;
 }
 
-function evaluateAuth(rawHeaders) {
+function evaluateAuth(rawHeaders, fromAddr) {
   const ars = allHeaders(rawHeaders, "authentication-results");
   const trusted = ars.find((v) => /^mx\.cloudflare\.net[;\s]/i.test(v.trim()));
-  const ar = (trusted || "").toLowerCase();
-  const grab = (re) => (ar.match(re) || [])[1] || null;
-  const spf = grab(/[^-]spf=(\w+)/) || grab(/^spf=(\w+)/) || null;
-  const dkim = grab(/dkim=(\w+)/);
-  const dmarc = grab(/dmarc=(\w+)/);
+  const methods = (trusted || "")
+    .toLowerCase()
+    .split(";")
+    .slice(1)
+    .map((part) => part.trim().match(/^([a-z-]+)=(\w+)(.*)$/))
+    .filter(Boolean)
+    .map(([, method, result, rest]) => ({ method, result, rest }));
+  const fromDomain = String(fromAddr || "").split("@")[1] || "";
+  const aligned = (domain) =>
+    !!domain &&
+    !!fromDomain &&
+    (domain === fromDomain ||
+      fromDomain.endsWith(`.${domain}`) ||
+      domain.endsWith(`.${fromDomain}`));
+  const dkims = methods.filter((m) => m.method === "dkim");
+  const spfs = methods.filter((m) => m.method === "spf");
+  const dmarc = methods.find((m) => m.method === "dmarc")?.result || null;
+  const dkimAligned = dkims.some(
+    (m) =>
+      m.result === "pass" &&
+      aligned(
+        m.rest.match(/header\.d=([a-z0-9.-]+)/)?.[1] ||
+          m.rest.match(/header\.i=[^@\s]*@([a-z0-9.-]+)/)?.[1],
+      ),
+  );
+  const spfAligned = spfs.some(
+    (m) =>
+      m.result === "pass" &&
+      aligned(m.rest.match(/smtp\.mailfrom=(?:[^@\s]*@)?([a-z0-9.-]+)/)?.[1]),
+  );
+  const spf = spfs[0]?.result || null;
+  const dkim = (dkims.find((m) => m.result === "pass") || dkims[0])?.result || null;
   let status = "none";
-  if (dmarc === "pass" || (dmarc !== "fail" && (spf === "pass" || dkim === "pass")))
-    status = "pass";
-  else if (dmarc === "fail" || spf === "fail" || dkim === "fail") status = "fail";
+  if (dmarc === "fail") status = "fail";
+  else if (dmarc === "pass" || dkimAligned || spfAligned) status = "pass";
+  else if (spf === "fail" || dkim === "fail") status = "fail";
   return { status, spf, dkim, dmarc };
 }
 
@@ -249,7 +276,7 @@ export async function storeInbound(
     name: a.name || "",
     address: normalizeAddr(a.address),
   }));
-  const auth = evaluateAuth(headerBlock);
+  const auth = evaluateAuth(headerBlock, fromAddr);
   const spoofed = auth.status === "fail";
   const bodyText = readableBody(parsed);
   const filterResult = evaluateFilters(await loadFilters(env, userId), {
