@@ -890,7 +890,7 @@ async function markRead(env, user, ids, read) {
        WHERE opens = 0 AND message_id IN (
          SELECT s.id FROM messages r
          JOIN addresses a ON a.address = lower(r.from_addr)
-         JOIN messages s ON s.user_id = a.user_id AND s.rfc_message_id = r.rfc_message_id
+         JOIN messages s INDEXED BY idx_messages_rfc ON s.user_id = a.user_id AND s.rfc_message_id = r.rfc_message_id
          WHERE s.folder = 'sent' AND s.user_id != r.user_id AND r.user_id = ? AND r.id IN (${ph}))`,
     )
       .bind(t, t, user.id, ...batch)
