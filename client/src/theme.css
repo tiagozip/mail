@@ -4115,8 +4115,65 @@ a:focus-visible,
   padding: 0 var(--em-3) 0 var(--em-5);
   border-radius: 999px;
   border: 1px solid var(--color-kumo-line);
-  background: color-mix(in srgb, var(--color-kumo-canvas) 88%, transparent);
-  animation: em-slidein var(--em-med);
+  background: var(--color-kumo-elevated, var(--color-kumo-canvas));
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.12),
+    0 4px 12px rgb(0 0 0 / 0.16),
+    0 16px 40px rgb(0 0 0 / 0.22);
+  animation: em-undobar-in 260ms var(--em-ease);
+  transition:
+    opacity 160ms ease-in,
+    transform 160ms ease-in;
+}
+
+.em-undobar.is-leaving {
+  opacity: 0;
+  transform: translateX(-50%) translateY(8px) scale(0.97);
+}
+
+@keyframes em-undobar-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(12px) scale(0.96);
+  }
+}
+
+.em-undobar-ring {
+  width: 16px;
+  height: 16px;
+  transform: rotate(-90deg);
+}
+
+.em-undobar-ring circle {
+  fill: none;
+  stroke-width: 2;
+}
+
+.em-undobar-ring-track {
+  stroke: color-mix(in srgb, currentColor 22%, transparent);
+}
+
+.em-undobar-ring-fill {
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  animation: em-undobar-ring linear forwards;
+}
+
+@keyframes em-undobar-ring {
+  to {
+    stroke-dashoffset: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .em-undobar {
+    animation: none;
+    transition: opacity 160ms;
+  }
+  .em-undobar.is-leaving {
+    transform: translateX(-50%);
+  }
 }
 
 .em-undobar-text {
@@ -4135,7 +4192,17 @@ a:focus-visible,
   padding: 0 var(--em-4);
   border-radius: 999px;
   cursor: pointer;
-  transition: background var(--em-fast);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding-left: var(--em-3);
+  transition:
+    background var(--em-fast),
+    transform var(--em-fast);
+}
+
+.em-undobar-btn:active {
+  transform: scale(0.96);
 }
 
 .em-undobar-btn:hover {

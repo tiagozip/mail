@@ -126,6 +126,15 @@ export function AppShell({ initialUser, palette, onSetPalette }) {
   const searchRef = useRef(null);
   const gPressed = useRef(false);
   const undoTimer = useRef(null);
+  const [undoView, setUndoView] = useState(null);
+  useEffect(() => {
+    if (undoBar) {
+      setUndoView(undoBar);
+      return;
+    }
+    const t = setTimeout(() => setUndoView(null), 180);
+    return () => clearTimeout(t);
+  }, [undoBar]);
 
   const openCompose = useCallback(
     (initial) => {
@@ -447,7 +456,12 @@ export function AppShell({ initialUser, palette, onSetPalette }) {
       store.addOptimistic(resp.optimistic);
       if (resp.undoMs > 0) {
         clearTimeout(undoTimer.current);
-        setUndoBar({ hold: true, payload: resp.payload, optimistic: resp.optimistic });
+        setUndoBar({
+          hold: true,
+          payload: resp.payload,
+          optimistic: resp.optimistic,
+          ms: resp.undoMs,
+        });
         undoTimer.current = setTimeout(
           () => commitHeldSend(resp.payload, resp.optimistic),
           resp.undoMs,
@@ -460,7 +474,7 @@ export function AppShell({ initialUser, palette, onSetPalette }) {
     afterMutation();
     if (resp?.scheduled && resp.undoMs > 0 && resp.id) {
       clearTimeout(undoTimer.current);
-      setUndoBar({ id: resp.id });
+      setUndoBar({ id: resp.id, ms: resp.undoMs });
       undoTimer.current = setTimeout(() => setUndoBar(null), resp.undoMs);
     }
   }
@@ -649,10 +663,27 @@ export function AppShell({ initialUser, palette, onSetPalette }) {
         onSent={onComposeSent}
       />
 
-      {undoBar && (
-        <div className="em-undobar">
+      {undoView && (
+        <div className={`em-undobar${undoBar ? "" : " is-leaving"}`} role="status">
           <span className="em-undobar-text">Message sent</span>
-          <button type="button" className="em-undobar-btn" onClick={undoSend}>
+          <button
+            type="button"
+            className="em-undobar-btn"
+            onClick={undoSend}
+            disabled={!undoBar}
+          >
+            <svg className="em-undobar-ring" viewBox="0 0 16 16" aria-hidden="true">
+              <circle cx="8" cy="8" r="6.5" className="em-undobar-ring-track" />
+              <circle
+                key={undoView.id || undoView.optimistic?.id}
+                cx="8"
+                cy="8"
+                r="6.5"
+                pathLength="1"
+                className="em-undobar-ring-fill"
+                style={{ animationDuration: `${undoView.ms || 5000}ms` }}
+              />
+            </svg>
             Undo
           </button>
         </div>
