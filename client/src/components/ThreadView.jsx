@@ -668,7 +668,9 @@ function MessageCard({
       cancelled = true;
     };
   }, [message.pgp, message.bodyText, expanded]);
-  const collapsedSnip = message.pgp ? decSnip || message.snippet : message.snippet;
+  const collapsedSnip = message.pgp
+    ? (decSnip ?? (pgp.getUnlocked() ? "" : message.snippet))
+    : message.snippet;
   return (
     <div
       ref={cardRef}
@@ -688,7 +690,7 @@ function MessageCard({
               <span {...p} className="em-msg-ctx-anchor" style={{ left: menu.x, top: menu.y }} />
             )}
           />
-          <DropdownMenu.Content align="start">
+          <DropdownMenu.Content align={menu.end ? "end" : "start"}>
             <DropdownMenu.Item icon={ArrowBendUpLeft} onClick={() => onAction("reply")}>
               Reply
             </DropdownMenu.Item>
@@ -797,6 +799,21 @@ function MessageCard({
           <Tooltip content={fullDate(message.date)}>
             <span className="em-msg-date">{relativeTime(message.date)}</span>
           </Tooltip>
+          {onAction && (
+            <button
+              type="button"
+              className="em-msg-more"
+              aria-label="More actions"
+              onClick={(e) => {
+                e.stopPropagation();
+                const r = cardRef.current.getBoundingClientRect();
+                const b = e.currentTarget.getBoundingClientRect();
+                setMenu({ x: b.right - r.left, y: b.bottom - r.top + 4, end: true });
+              }}
+            >
+              <DotsThree size={18} weight="bold" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -1910,7 +1927,7 @@ export function ThreadView({ store, onReply, onForward, onBack, onSent, onStep, 
         <div className="em-thread-inner">
           <h1 className="em-thread-subject">{subject}</h1>
           {msgs.map((m, i) => {
-            const folded = !showAll && msgs.length > 3 && i > 0 && i < msgs.length - 2;
+            const folded = !showAll && msgs.length > 4 && i > 0 && i < msgs.length - 2;
             if (folded && i > 1) return null;
             if (folded)
               return (

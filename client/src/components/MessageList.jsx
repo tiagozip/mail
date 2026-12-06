@@ -58,7 +58,7 @@ function Row({
   const sender = senderLabel(item, selfAddresses);
   const addr = item.from?.address || "";
   const handle = addr.includes("@") ? `@${addr.split("@")[1]}` : addr;
-  const snip = item.pgp ? decSnippet || item.snippet : item.snippet;
+  const snip = item.pgp ? (decSnippet === undefined ? "" : decSnippet || item.snippet) : item.snippet;
   const hoverTimer = useRef(null);
   const end = (
     <span className="em-lrow-end">
@@ -342,6 +342,8 @@ function EdgeScrollbar({ scrollRef, expected, rowHeight, version }) {
   );
 }
 
+const snippetMemo = new Map();
+
 export function MessageList({
   store,
   threads,
@@ -374,7 +376,13 @@ export function MessageList({
     bulkAction,
   } = store;
   const [query, setQuery] = useState("");
-  const [decSnippets, setDecSnippets] = useState({});
+  const [decSnippets, setDecSnippetsRaw] = useState(() => Object.fromEntries(snippetMemo));
+  const setDecSnippets = (fn) =>
+    setDecSnippetsRaw((prev) => {
+      const next = fn(prev);
+      for (const [k, v] of Object.entries(next)) snippetMemo.set(k, v);
+      return next;
+    });
   const [emptying, setEmptying] = useState(false);
   const scrollRef = useRef(null);
   const expected = useRef(0);
@@ -417,9 +425,15 @@ export function MessageList({
       if (cancelled) return;
       if (!pgp.getUnlocked()) {
         if (tries++ < 8) setTimeout(decryptRest, 600);
+        else
+          setDecSnippets((prev) => {
+            const next = { ...prev };
+            for (const m of messages) if (m.pgp && next[m.id] === undefined) next[m.id] = null;
+            return next;
+          });
         return;
       }
-      const candidates = messages.filter((m) => m.pgp && decSnippets[m.id] === undefined);
+      const candidates = messages.filter((m) => m.pgp && decSnippets[m.id] == null);
       if (!candidates.length) return;
       const stored = await cache.getSnippets(candidates.map((m) => m.id));
       const pending = candidates.filter((m) => !stored[m.id]);

@@ -127,6 +127,34 @@ export function AppShell({ initialUser, palette, onSetPalette }) {
   const gPressed = useRef(false);
   const undoTimer = useRef(null);
   const [undoView, setUndoView] = useState(null);
+  const heldRef = useRef(null);
+  heldRef.current = undoBar?.hold ? undoBar : null;
+  useEffect(() => {
+    const bodyOf = (held) => JSON.stringify({ ...held.payload, skipUndo: true });
+    const onHide = () => {
+      const held = heldRef.current;
+      if (!held) return;
+      heldRef.current = null;
+      clearTimeout(undoTimer.current);
+      fetch("/api/send", {
+        method: "POST",
+        credentials: "same-origin",
+        keepalive: true,
+        headers: { "Content-Type": "application/json" },
+        body: bodyOf(held),
+      }).catch(() => {});
+    };
+    const onBeforeUnload = (e) => {
+      const held = heldRef.current;
+      if (held && new Blob([bodyOf(held)]).size > 60000) e.preventDefault();
+    };
+    window.addEventListener("pagehide", onHide);
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => {
+      window.removeEventListener("pagehide", onHide);
+      window.removeEventListener("beforeunload", onBeforeUnload);
+    };
+  }, []);
   useEffect(() => {
     if (undoBar) {
       setUndoView(undoBar);

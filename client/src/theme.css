@@ -4112,7 +4112,7 @@ a:focus-visible,
   align-items: center;
   gap: var(--em-4);
   height: 48px;
-  padding: 0 var(--em-3) 0 var(--em-5);
+  padding: 0 6px 0 var(--em-5);
   border-radius: 999px;
   border: 1px solid var(--color-kumo-line);
   background: var(--color-kumo-elevated, var(--color-kumo-canvas));
@@ -8586,4 +8586,25 @@ div:has(> .em-label-dialog) {
   width: 0;
   height: 0;
   pointer-events: none;
+}
+
+.em-msg-more {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: -4px -6px -4px 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-color-kumo-subtle);
+  cursor: pointer;
+  transition:
+    background var(--em-fast),
+    color var(--em-fast);
+}
+
+.em-msg-more:hover {
+  background: var(--color-kumo-tint);
+  color: var(--text-color-kumo-default);
 }
