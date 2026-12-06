@@ -348,6 +348,7 @@ export function stripTrackers(html) {
   const names = new Set();
   const out = String(html || "").replace(/<img\b[^>]*>/gi, (tag) => {
     if (!isTrackerImg(tag)) return tag;
+    if (/estrogen\.delivery\/api\/t\/[A-Za-z0-9_-]{22}\.gif/i.test(tag)) return "";
     count += 1;
     const name = trackerCompany(tag);
     if (name) names.add(name);

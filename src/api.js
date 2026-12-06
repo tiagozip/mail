@@ -883,6 +883,19 @@ async function markRead(env, user, ids, read) {
     await env.DB.prepare(`UPDATE messages SET is_read = ? WHERE user_id = ? AND id IN (${ph})`)
       .bind(read ? 1 : 0, user.id, ...batch)
       .run();
+    if (!read) continue;
+    const t = now();
+    await env.DB.prepare(
+      `UPDATE tracking SET opens = 1, first_open_at = ?, last_open_at = ?, last_kind = 'read'
+       WHERE opens = 0 AND message_id IN (
+         SELECT s.id FROM messages r
+         JOIN addresses a ON a.address = lower(r.from_addr)
+         JOIN messages s ON s.user_id = a.user_id AND s.rfc_message_id = r.rfc_message_id
+         WHERE s.folder = 'sent' AND s.user_id != r.user_id AND r.user_id = ? AND r.id IN (${ph}))`,
+    )
+      .bind(t, t, user.id, ...batch)
+      .run()
+      .catch((e) => console.error("native read", e?.stack || e));
   }
   await recordChanges(env, user.id, ids, "upsert");
 }

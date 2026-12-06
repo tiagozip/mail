@@ -747,7 +747,7 @@ function MessageCard({
           )}
         </div>
         <div className="em-msg-meta">
-          {message.pgp && (
+          {!!message.pgp && (
             <Tooltip content="End-to-end encrypted, decrypted on this device">
               <span className="em-msg-enc" aria-label="End-to-end encrypted">
                 <Lock size={13} weight="fill" />
